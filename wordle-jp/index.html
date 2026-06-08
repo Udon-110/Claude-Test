@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>カタカナWordle</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Segoe UI', sans-serif;
+      background: #121213;
+      color: #fff;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-height: 100vh;
+      padding: 20px;
+    }
+
+    header {
+      width: 100%;
+      max-width: 500px;
+      border-bottom: 1px solid #3a3a3c;
+      padding-bottom: 12px;
+      margin-bottom: 20px;
+      text-align: center;
+    }
+
+    h1 { font-size: 1.8rem; letter-spacing: 4px; font-weight: 700; }
+    .subtitle { font-size: 0.8rem; color: #818384; margin-top: 4px; }
+
+    #message {
+      height: 28px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: #fff;
+      background: #3a3a3c;
+      border-radius: 4px;
+      padding: 0 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 16px;
+      opacity: 0;
+      transition: opacity 0.3s;
+    }
+    #message.show { opacity: 1; }
+
+    #board {
+      display: grid;
+      grid-template-rows: repeat(6, 1fr);
+      gap: 5px;
+      margin-bottom: 24px;
+    }
+
+    .row {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 5px;
+    }
+
+    .tile {
+      width: 62px;
+      height: 62px;
+      border: 2px solid #3a3a3c;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.6rem;
+      font-weight: 700;
+      transition: transform 0.1s;
+      position: relative;
+    }
+
+    .tile.filled { border-color: #565758; animation: pop 0.1s ease; }
+    .tile.reveal { animation: flip 0.5s ease forwards; }
+    .tile.correct { background: #538d4e; border-color: #538d4e; }
+    .tile.present { background: #b59f3b; border-color: #b59f3b; }
+    .tile.absent  { background: #3a3a3c; border-color: #3a3a3c; }
+
+    @keyframes pop {
+      0% { transform: scale(1); }
+      50% { transform: scale(1.12); }
+      100% { transform: scale(1); }
+    }
+
+    @keyframes flip {
+      0%   { transform: rotateX(0deg); }
+      50%  { transform: rotateX(-90deg); }
+      100% { transform: rotateX(0deg); }
+    }
+
+    .tile.shake { animation: shake 0.4s ease; }
+    @keyframes shake {
+      0%,100% { transform: translateX(0); }
+      20%     { transform: translateX(-6px); }
+      40%     { transform: translateX(6px); }
+      60%     { transform: translateX(-4px); }
+      80%     { transform: translateX(4px); }
+    }
+
+    #keyboard {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .kb-row {
+      display: flex;
+      gap: 5px;
+    }
+
+    .key {
+      height: 48px;
+      min-width: 40px;
+      padding: 0 8px;
+      border: none;
+      border-radius: 4px;
+      background: #818384;
+      color: #fff;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.2s;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .key:active { transform: scale(0.95); }
+    .key.wide { min-width: 60px; font-size: 0.75rem; }
+    .key.correct { background: #538d4e; }
+    .key.present { background: #b59f3b; }
+    .key.absent  { background: #3a3a3c; }
+
+    #stats {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      margin-top: 20px;
+      padding: 20px;
+      background: #1a1a1b;
+      border-radius: 8px;
+      width: 100%;
+      max-width: 340px;
+    }
+    #stats.show { display: flex; }
+    #stats h2 { font-size: 1rem; letter-spacing: 2px; }
+
+    .stat-row {
+      display: flex;
+      gap: 20px;
+    }
+    .stat-box {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    .stat-num { font-size: 2rem; font-weight: 700; }
+    .stat-label { font-size: 0.65rem; color: #818384; text-align: center; }
+
+    #answer-reveal { font-size: 0.9rem; color: #818384; }
+    #answer-reveal span { color: #538d4e; font-weight: 700; }
+
+    #play-again {
+      padding: 12px 28px;
+      background: #538d4e;
+      border: none;
+      border-radius: 4px;
+      color: #fff;
+      font-size: 1rem;
+      font-weight: 700;
+      cursor: pointer;
+      letter-spacing: 1px;
+    }
+    #play-again:hover { background: #6aaf65; }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>カタカナワードル</h1>
+  <div class="subtitle">5文字のカタカナ語を6回以内に当てよう</div>
+</header>
+
+<div id="message"></div>
+<div id="board"></div>
+<div id="keyboard"></div>
+
+<div id="stats">
+  <h2>STATISTICS</h2>
+  <div class="stat-row">
+    <div class="stat-box"><div class="stat-num" id="s-played">0</div><div class="stat-label">プレイ数</div></div>
+    <div class="stat-box"><div class="stat-num" id="s-winpct">0</div><div class="stat-label">勝率%</div></div>
+    <div class="stat-box"><div class="stat-num" id="s-streak">0</div><div class="stat-label">連勝</div></div>
+    <div class="stat-box"><div class="stat-num" id="s-maxstreak">0</div><div class="stat-label">最大連勝</div></div>
+  </div>
+  <div id="answer-reveal"></div>
+  <button id="play-again">もう一度</button>
+</div>
+
+<script>
+const WORDS = [
+  "アイスク","アニメ","アルファ","イチゴ","ウサギ","エンジン","オレンジ",
+  "カメラ","ギター","クジラ","コーヒー","サクラ","シアター","スイカ","セーター",
+  "タコヤキ","チョコレート","テレビ","トマト","ナポリタン","ニンジン","ネコミミ",
+  "パンダ","ピアノ","プリンター","ペンギン","ポテト","マンゴー","ミルク",
+  "ムービー","メロン","モンスター","ラーメン","リンゴ","ルビー","レモン",
+  "ロケット","ワニ","アパート","イメージ","ウイルス","エレベーター","オーブン",
+  "カレンダー","キャベツ","クッキー","ケーキ","コンピュータ","サボテン",
+  "シナモン","スープ","セロリ","ソファ","タピオカ","チキン","テント",
+  "ドーナツ","ナイフ","ニュース","ネクタイ","パスタ","ピザ","プール",
+  "ペット","ポップ","マフラー","ミュージック","メニュー","モデル","ヤシの木",
+  "ライオン","リボン","ルーム","レストラン","ロボット","ワイン"
+];
+
+// Filter to exactly 5 katakana characters
+const VALID_WORDS = WORDS.filter(w => [...w].length === 5 && /^[ァ-ヶー]+$/.test(w));
+
+// Katakana keyboard layout
+const KB_ROWS = [
+  ["ア","イ","ウ","エ","オ"],
+  ["カ","キ","ク","ケ","コ"],
+  ["サ","シ","ス","セ","ソ"],
+  ["タ","チ","ツ","テ","ト"],
+  ["ナ","ニ","ヌ","ネ","ノ"],
+  ["ハ","ヒ","フ","ヘ","ホ"],
+  ["マ","ミ","ム","メ","モ"],
+  ["ヤ","ユ","ヨ","ラ","リ"],
+  ["ル","レ","ロ","ワ","ン"],
+  ["ー","←","ENTER"]
+];
+
+const MAX_GUESSES = 6;
+const WORD_LEN = 5;
+
+let answer, currentGuess, guesses, gameOver;
+let stats = JSON.parse(localStorage.getItem('wordleJpStats') || '{"played":0,"wins":0,"streak":0,"maxStreak":0}');
+
+function pickAnswer() {
+  return VALID_WORDS[Math.floor(Math.random() * VALID_WORDS.length)];
+}
+
+function initGame() {
+  answer = pickAnswer();
+  currentGuess = [];
+  guesses = [];
+  gameOver = false;
+  document.getElementById('stats').classList.remove('show');
+  buildBoard();
+  buildKeyboard();
+  hideMessage();
+}
+
+function buildBoard() {
+  const board = document.getElementById('board');
+  board.innerHTML = '';
+  for (let r = 0; r < MAX_GUESSES; r++) {
+    const row = document.createElement('div');
+    row.className = 'row';
+    row.id = `row-${r}`;
+    for (let c = 0; c < WORD_LEN; c++) {
+      const tile = document.createElement('div');
+      tile.className = 'tile';
+      tile.id = `tile-${r}-${c}`;
+      row.appendChild(tile);
+    }
+    board.appendChild(row);
+  }
+}
+
+function buildKeyboard() {
+  const kb = document.getElementById('keyboard');
+  kb.innerHTML = '';
+  KB_ROWS.forEach(row => {
+    const div = document.createElement('div');
+    div.className = 'kb-row';
+    row.forEach(k => {
+      const btn = document.createElement('button');
+      btn.className = 'key' + (k === 'ENTER' || k === '←' ? ' wide' : '');
+      btn.textContent = k;
+      btn.dataset.key = k;
+      btn.addEventListener('click', () => handleKey(k));
+      div.appendChild(btn);
+    });
+    kb.appendChild(div);
+  });
+}
+
+function handleKey(key) {
+  if (gameOver) return;
+  if (key === 'ENTER') {
+    submitGuess();
+  } else if (key === '←') {
+    deleteLetter();
+  } else if (currentGuess.length < WORD_LEN) {
+    addLetter(key);
+  }
+}
+
+function addLetter(letter) {
+  const row = guesses.length;
+  const col = currentGuess.length;
+  currentGuess.push(letter);
+  const tile = document.getElementById(`tile-${row}-${col}`);
+  tile.textContent = letter;
+  tile.classList.add('filled');
+}
+
+function deleteLetter() {
+  if (currentGuess.length === 0) return;
+  currentGuess.pop();
+  const row = guesses.length;
+  const col = currentGuess.length;
+  const tile = document.getElementById(`tile-${row}-${col}`);
+  tile.textContent = '';
+  tile.classList.remove('filled');
+}
+
+function submitGuess() {
+  if (currentGuess.length < WORD_LEN) {
+    shakeRow(guesses.length);
+    showMessage('5文字入力してください');
+    return;
+  }
+
+  const guess = currentGuess.join('');
+  guesses.push(guess);
+
+  const result = evaluateGuess(guess);
+  revealRow(guesses.length - 1, result, () => {
+    updateKeyboard(guess, result);
+
+    if (guess === answer) {
+      gameOver = true;
+      stats.played++;
+      stats.wins++;
+      stats.streak++;
+      stats.maxStreak = Math.max(stats.maxStreak, stats.streak);
+      saveStats();
+      const msgs = ['完璧！','素晴らしい！','やったね！','よくできました！','ギリギリセーフ！','ふぅ…惜しかった'];
+      setTimeout(() => {
+        showMessage(msgs[guesses.length - 1] || 'やった！');
+        setTimeout(showStats, 1200);
+      }, 400);
+    } else if (guesses.length >= MAX_GUESSES) {
+      gameOver = true;
+      stats.played++;
+      stats.streak = 0;
+      saveStats();
+      setTimeout(() => {
+        showMessage('残念…');
+        setTimeout(showStats, 1200);
+      }, 400);
+    }
+  });
+
+  currentGuess = [];
+}
+
+function evaluateGuess(guess) {
+  const result = Array(WORD_LEN).fill('absent');
+  const ansArr = [...answer];
+  const guessArr = [...guess];
+  const used = Array(WORD_LEN).fill(false);
+
+  // First pass: correct
+  for (let i = 0; i < WORD_LEN; i++) {
+    if (guessArr[i] === ansArr[i]) {
+      result[i] = 'correct';
+      used[i] = true;
+    }
+  }
+  // Second pass: present
+  for (let i = 0; i < WORD_LEN; i++) {
+    if (result[i] === 'correct') continue;
+    for (let j = 0; j < WORD_LEN; j++) {
+      if (!used[j] && guessArr[i] === ansArr[j]) {
+        result[i] = 'present';
+        used[j] = true;
+        break;
+      }
+    }
+  }
+  return result;
+}
+
+function revealRow(rowIdx, result, onDone) {
+  const tiles = [];
+  for (let c = 0; c < WORD_LEN; c++) {
+    tiles.push(document.getElementById(`tile-${rowIdx}-${c}`));
+  }
+  tiles.forEach((tile, i) => {
+    setTimeout(() => {
+      tile.classList.add('reveal');
+      setTimeout(() => {
+        tile.classList.add(result[i]);
+        if (i === WORD_LEN - 1) setTimeout(onDone, 200);
+      }, 250);
+    }, i * 100);
+  });
+}
+
+function shakeRow(rowIdx) {
+  const row = document.getElementById(`row-${rowIdx}`);
+  row.querySelectorAll('.tile').forEach(t => {
+    t.classList.remove('shake');
+    void t.offsetWidth;
+    t.classList.add('shake');
+  });
+}
+
+function updateKeyboard(guess, result) {
+  const guessArr = [...guess];
+  const priority = { correct: 3, present: 2, absent: 1 };
+  guessArr.forEach((letter, i) => {
+    const btn = document.querySelector(`[data-key="${letter}"]`);
+    if (!btn) return;
+    const cur = btn.classList.contains('correct') ? 3
+               : btn.classList.contains('present') ? 2
+               : btn.classList.contains('absent') ? 1 : 0;
+    if (priority[result[i]] > cur) {
+      btn.classList.remove('correct','present','absent');
+      btn.classList.add(result[i]);
+    }
+  });
+}
+
+function showMessage(msg) {
+  const el = document.getElementById('message');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(showMessage._t);
+  showMessage._t = setTimeout(() => el.classList.remove('show'), 2500);
+}
+
+function hideMessage() {
+  document.getElementById('message').classList.remove('show');
+}
+
+function showStats() {
+  const el = document.getElementById('stats');
+  el.classList.add('show');
+  document.getElementById('s-played').textContent = stats.played;
+  document.getElementById('s-winpct').textContent = stats.played ? Math.round(stats.wins / stats.played * 100) : 0;
+  document.getElementById('s-streak').textContent = stats.streak;
+  document.getElementById('s-maxstreak').textContent = stats.maxStreak;
+  const rev = document.getElementById('answer-reveal');
+  if (!guesses.includes(answer)) {
+    rev.innerHTML = `答えは <span>${answer}</span> でした`;
+  } else {
+    rev.innerHTML = '';
+  }
+}
+
+function saveStats() {
+  localStorage.setItem('wordleJpStats', JSON.stringify(stats));
+}
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Enter') handleKey('ENTER');
+  else if (e.key === 'Backspace') handleKey('←');
+  else {
+    // Allow physical katakana input if keyboard supports it
+    const ch = e.key;
+    if (/^[ァ-ヶー]$/.test(ch)) handleKey(ch);
+  }
+});
+
+document.getElementById('play-again').addEventListener('click', initGame);
+
+initGame();
+</script>
+</body>
+</html>
